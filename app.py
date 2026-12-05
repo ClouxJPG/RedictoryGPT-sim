@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import io
 import re
-from typing import Optional
 
 import numpy as np
 import pandas as pd
@@ -11,7 +10,7 @@ import streamlit as st
 import xarray as xr
 
 st.set_page_config(
-    page_title="Supercell Dynamics | Research Workbench",
+    page_title="Supercell Dynamics",
     page_icon="🌩️",
     layout="wide",
     initial_sidebar_state="expanded",
@@ -19,42 +18,81 @@ st.set_page_config(
 
 st.markdown("""
 <style>
-.stApp { background: #0b1218; color: #e7eef3; }
-[data-testid="stSidebar"] { background: #111d26; }
-.block-container { padding-top: 1.2rem; }
-h1,h2,h3 { letter-spacing: .02em; }
-div[data-testid="stMetric"] {
-  background: #13232e; border: 1px solid #2b4656;
-  padding: 12px; border-radius: 10px;
+@import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Manrope:wght@400;500;600;700;800&display=swap');
+
+.stApp {
+    background: #080e14;
+    color: #e5edf5;
+    font-family: 'Manrope', sans-serif;
 }
-.small-muted { color:#91a7b5; font-size: .82rem; }
+[data-testid="stSidebar"] {
+    background: #0d1720;
+    border-right: 1px solid #203443;
+}
+.block-container {
+    padding-top: 1.5rem;
+    max-width: 1600px;
+}
+h1,h2,h3 {
+    font-family: 'Manrope', sans-serif;
+    letter-spacing: -0.04em;
+}
+h1 { font-weight: 800; }
+div[data-testid="stMetric"] {
+    background: linear-gradient(145deg,#13232e,#0e1922);
+    border: 1px solid #294454;
+    border-radius: 12px;
+    padding: 14px;
+}
+div[data-testid="stMetricLabel"] {
+    color: #8da7b7;
+}
+div[data-testid="stMetricValue"] {
+    color: #eaf5fb;
+    font-family: 'IBM Plex Mono', monospace;
+}
+.stButton button {
+    border-radius: 8px;
+}
+hr {
+    border-color: #203443;
+}
+.header-line {
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    border-bottom:1px solid #294454;
+    padding-bottom:14px;
+    margin-bottom:22px;
+}
+.brand {
+    font-size: 13px;
+    letter-spacing: .22em;
+    color:#8dbbd0;
+    font-weight:800;
+}
+.status {
+    font-family:'IBM Plex Mono',monospace;
+    font-size:11px;
+    color:#80c8a4;
+    border:1px solid #285743;
+    background:#10251d;
+    padding:6px 10px;
+    border-radius:6px;
+}
+.panel {
+    background:#101c26;
+    border:1px solid #263d4d;
+    border-radius:12px;
+    padding:16px;
+}
+.muted {
+    color:#8199a9;
+    font-size:12px;
+}
 </style>
 """, unsafe_allow_html=True)
 
-st.title("🌩️ SUPERCELL DYNAMICS")
-st.caption("CM1 RESEARCH WORKBENCH · REAL MODEL OUTPUT ONLY")
-
-with st.sidebar:
-    st.header("DATA INPUT")
-    files = st.file_uploader(
-        "Upload CM1 NetCDF output",
-        type=["nc", "nc4", "cdf"],
-        accept_multiple_files=True,
-        help="Upload one file or a sequence of CM1 output files. Large files may exceed hosting limits.",
-    )
-    st.divider()
-    st.markdown("**Display mode**")
-    view_mode = st.radio(
-        "Visualization",
-        ["Horizontal level", "Vertical cross-section", "3-D isosurface"],
-        label_visibility="collapsed",
-    )
-    st.divider()
-    st.markdown(
-        '<div class="small-muted">The viewer does not synthesize storm physics. '
-        'Every plotted field comes from the uploaded model output.</div>',
-        unsafe_allow_html=True,
-    )
 
 def find_dim(dims, patterns):
     for pattern in patterns:
@@ -63,270 +101,619 @@ def find_dim(dims, patterns):
                 return dim
     return None
 
-def coord_values(ds, dim):
+
+def get_coord(ds, dim):
     if dim in ds.coords:
         values = np.asarray(ds.coords[dim].values)
         if values.ndim == 1 and len(values) > 1:
             return values
     return np.arange(ds.sizes[dim])
 
-def pretty_name(name):
-    aliases = {
-        "w": "Vertical velocity (w)",
-        "dbz": "Radar reflectivity (dBZ)",
-        "uh": "Updraft helicity (UH)",
-        "buoyancy": "Buoyancy",
-        "vort": "Vorticity",
-        "prs": "Pressure",
-        "th": "Potential temperature (θ)",
-        "qv": "Water vapor mixing ratio",
-        "qc": "Cloud water mixing ratio",
-        "qr": "Rainwater mixing ratio",
-        "qg": "Graupel mixing ratio",
-        "u": "U wind",
-        "v": "V wind",
-    }
-    return aliases.get(name.lower(), name)
 
-def open_uploaded(files):
+def nice_name(name):
+    names = {
+        "w": "Вертикальная скорость",
+        "u": "Ветер U",
+        "v": "Ветер V",
+        "dbz": "Радиолокационная отражаемость",
+        "uh": "Updraft Helicity",
+        "vort": "Завихрённость",
+        "prs": "Давление",
+        "th": "Потенциальная температура",
+        "qv": "Водяной пар",
+        "qc": "Облачная вода",
+        "qr": "Дождевая вода",
+        "qg": "Граупель",
+        "qi": "Лёд",
+        "qs": "Снег",
+    }
+    return names.get(name.lower(), name)
+
+
+def open_files(uploaded):
     datasets = []
-    errors = []
-    for f in files:
+    for file in uploaded:
         try:
-            raw = f.getvalue()
-            ds = xr.open_dataset(io.BytesIO(raw), engine="netcdf4")
+            ds = xr.open_dataset(
+                io.BytesIO(file.getvalue()),
+                engine="netcdf4"
+            )
             datasets.append(ds.load())
             ds.close()
-        except Exception as exc:
-            errors.append(f"{f.name}: {exc}")
-    if errors:
-        for err in errors:
-            st.warning(f"Could not read {err}")
+        except Exception as error:
+            st.error(f"Ошибка чтения {file.name}: {error}")
+
     if not datasets:
         return None
+
     if len(datasets) == 1:
         return datasets[0]
+
     try:
-        return xr.concat(datasets, dim="time", data_vars="minimal", coords="minimal", compat="override")
+        return xr.concat(
+            datasets,
+            dim="time",
+            data_vars="minimal",
+            coords="minimal",
+            compat="override"
+        )
     except Exception:
-        st.info("Files could not be concatenated automatically; using the first readable file.")
+        st.warning(
+            "Файлы не удалось объединить автоматически. "
+            "Используется первый файл."
+        )
         return datasets[0]
 
-if not files:
-    st.info("Upload CM1 NetCDF output to begin. No simulated or placeholder storm is shown.")
-    st.subheader("Supported analysis fields")
-    cols = st.columns(4)
-    for col, title, detail in zip(
-        cols,
-        ["Dynamics", "Thermodynamics", "Microphysics", "Radar"],
-        ["u, v, w, vorticity, UH", "θ, buoyancy, pressure", "qv, qc, qr, qi, qs, qg", "dBZ and composite reflectivity"],
-    ):
+
+def get_var(ds, names):
+    lookup = {name.lower(): name for name in ds.data_vars}
+    for name in names:
+        if name in lookup:
+            return ds[lookup[name]]
+    return None
+
+
+# ---------------- HEADER ----------------
+
+st.markdown("""
+<div class="header-line">
+    <div>
+        <div class="brand">CLIMATE RESEARCH SYSTEMS</div>
+        <div style="font-size:24px;font-weight:800;margin-top:5px">
+            SUPERCELL DYNAMICS
+        </div>
+        <div class="muted">ЧИСЛЕННОЕ МОДЕЛИРОВАНИЕ И АНАЛИЗ КОНВЕКЦИИ</div>
+    </div>
+    <div class="status">● СИСТЕМА ГОТОВА</div>
+</div>
+""", unsafe_allow_html=True)
+
+
+# ---------------- SIDEBAR ----------------
+
+with st.sidebar:
+    st.markdown("## КОНСОЛЬ")
+    st.caption("Управление исследованием")
+
+    page = st.radio(
+        "Раздел",
+        [
+            "Обзор",
+            "Горизонтальный разрез",
+            "Вертикальный разрез",
+            "3D структура",
+            "Переменные модели",
+        ],
+        label_visibility="collapsed"
+    )
+
+    st.divider()
+
+    st.markdown("### ИСТОЧНИК ДАННЫХ")
+
+    uploaded = st.file_uploader(
+        "Файлы CM1 NetCDF",
+        type=["nc", "nc4", "cdf"],
+        accept_multiple_files=True
+    )
+
+    st.divider()
+
+    st.markdown("### О СИСТЕМЕ")
+    st.caption("Движок: NCAR CM1")
+    st.caption("Формат данных: NetCDF")
+    st.caption("Визуализация: Plotly")
+    st.caption("Физика: рассчитывается CM1")
+
+
+# ---------------- EMPTY STATE ----------------
+
+if not uploaded:
+    st.markdown("## Исследовательская лаборатория")
+    st.markdown(
+        "Рабочая среда для изучения структуры и динамики "
+        "глубокой конвекции."
+    )
+
+    st.markdown("")
+    cols = st.columns(3)
+
+    cards = [
+        (
+            "01 / ДИНАМИКА",
+            "Вертикальные потоки, горизонтальная циркуляция, "
+            "завихрённость и структура восходящего потока."
+        ),
+        (
+            "02 / МИКРОФИЗИКА",
+            "Облачная вода, дождь, лёд, снег и граупель "
+            "из выходных полей численной модели."
+        ),
+        (
+            "03 / РАДАР",
+            "Анализ поля отражаемости и пространственной "
+            "структуры гидрометеоров."
+        ),
+    ]
+
+    for col, (title, description) in zip(cols, cards):
         with col:
-            st.markdown(f"**{title}**")
-            st.caption(detail)
+            st.markdown(
+                f"""
+                <div class="panel" style="min-height:155px">
+                    <div style="color:#76b9d4;font-size:12px;
+                    font-weight:800;letter-spacing:.1em">
+                    {title}</div>
+                    <div style="margin-top:16px;font-size:14px;
+                    line-height:1.6">{description}</div>
+                </div>
+                """,
+                unsafe_allow_html=True
+            )
+
+    st.markdown("")
+    st.info(
+        "Загрузи выходные NetCDF-файлы CM1 через левую панель. "
+        "Без них система не отображает искусственные поля шторма."
+    )
     st.stop()
 
-with st.spinner("Reading model output..."):
-    ds = open_uploaded(files)
+
+# ---------------- LOAD DATA ----------------
+
+with st.spinner("Чтение выходных данных CM1..."):
+    ds = open_files(uploaded)
 
 if ds is None:
-    st.error("No readable NetCDF dataset was found.")
+    st.error("Не удалось открыть файлы.")
     st.stop()
 
-st.success(f"Loaded dataset · {len(ds.data_vars)} data variables · {dict(ds.sizes)}")
+dims = list(ds.dims)
 
-all_dims = list(ds.dims)
-time_dim = find_dim(all_dims, [r"^time$", r"^t$"])
-z_dim = find_dim(all_dims, [r"^zh$", r"^zf$", r"^z$", r"height", r"altitude", r"^nk$"])
-y_dim = find_dim(all_dims, [r"^y$", r"^yh$", r"^j$", r"^ny$"])
-x_dim = find_dim(all_dims, [r"^x$", r"^xh$", r"^i$", r"^nx$"])
+time_dim = find_dim(dims, [r"^time$", r"^t$"])
+z_dim = find_dim(
+    dims,
+    [r"^zh$", r"^zf$", r"^z$", r"height", r"altitude", r"^nk$"]
+)
+y_dim = find_dim(dims, [r"^y$", r"^yh$", r"^j$", r"^ny$"])
+x_dim = find_dim(dims, [r"^x$", r"^xh$", r"^i$", r"^nx$"])
 
 if not x_dim or not y_dim:
-    spatial = [d for d in all_dims if d != time_dim]
+    spatial = [d for d in dims if d != time_dim]
     if len(spatial) >= 2:
         y_dim, x_dim = spatial[-2], spatial[-1]
 
-numeric_vars = [
-    name for name, da in ds.data_vars.items()
-    if np.issubdtype(da.dtype, np.number) and da.ndim >= 2
-]
-if not numeric_vars:
-    st.error("No numeric gridded variables (2-D or higher) were found.")
+if not x_dim or not y_dim:
+    st.error("Не удалось определить пространственные координаты.")
     st.stop()
 
-preferred = next(
-    (v for v in ["dbz", "w", "buoyancy", "vort", "uh", "prs", "th"] if v in [x.lower() for x in numeric_vars]),
-    numeric_vars[0],
+variables = [
+    name for name, da in ds.data_vars.items()
+    if np.issubdtype(da.dtype, np.number)
+    and da.ndim >= 2
+]
+
+if not variables:
+    st.error("В файле нет числовых полей.")
+    st.stop()
+
+default = next(
+    (
+        name for name in variables
+        if name.lower() in ["dbz", "w", "vort", "uh"]
+    ),
+    variables[0]
 )
-default_var = next((v for v in numeric_vars if v.lower() == preferred), numeric_vars[0])
 
-with st.sidebar:
-    selected_var = st.selectbox(
-        "Model variable",
-        numeric_vars,
-        index=numeric_vars.index(default_var),
-        format_func=pretty_name,
-    )
+selected = st.sidebar.selectbox(
+    "Анализируемая переменная",
+    variables,
+    index=variables.index(default),
+    format_func=nice_name
+)
 
-da = ds[selected_var]
+da = ds[selected]
+
+# ---------------- TIME ----------------
+
 if time_dim and time_dim in da.dims:
     nt = da.sizes[time_dim]
+
     if nt > 1:
-        time_index = st.slider("Time index", 0, nt - 1, 0)
+        time_index = st.sidebar.slider(
+            "Временной кадр",
+            0,
+            nt - 1,
+            0
+        )
     else:
         time_index = 0
+
     da = da.isel({time_dim: time_index})
 
-# Remove non-spatial singleton dimensions, then let user select other dimensions.
+# Remove unrelated singleton dimensions.
 for dim in list(da.dims):
     if dim not in {x_dim, y_dim, z_dim} and da.sizes[dim] == 1:
         da = da.isel({dim: 0})
 
 if x_dim not in da.dims or y_dim not in da.dims:
-    st.error(f"Could not identify horizontal dimensions. Variable dimensions: {da.dims}")
+    st.error(f"Неизвестная структура поля: {da.dims}")
     st.stop()
 
-st.subheader(pretty_name(selected_var))
-st.caption(f"Dimensions: {dict(da.sizes)} · Units: {da.attrs.get('units', 'not specified')}")
+x = get_coord(ds, x_dim)
+y = get_coord(ds, y_dim)
+z = get_coord(ds, z_dim) if z_dim and z_dim in da.dims else None
 
-# Diagnostics from actual fields, when available.
-def matching_var(candidates):
-    lookup = {name.lower(): name for name in ds.data_vars}
-    for c in candidates:
-        if c in lookup:
-            return ds[lookup[c]]
-    return None
+# ---------------- DIAGNOSTICS ----------------
 
-w_da = matching_var(["w", "wa"])
-dbz_da = matching_var(["dbz", "cref"])
-uh_da = matching_var(["uh"])
-vort_da = matching_var(["vort", "zvort", "vorticity"])
+w = get_var(ds, ["w"])
+dbz = get_var(ds, ["dbz"])
+uh = get_var(ds, ["uh"])
+vort = get_var(ds, ["vort", "zvort", "vorticity"])
 
-mcols = st.columns(4)
-for col, label, field, fmt in [
-    (mcols[0], "Maximum updraft", w_da, "{:.2f}"),
-    (mcols[1], "Maximum reflectivity", dbz_da, "{:.1f}"),
-    (mcols[2], "Maximum UH", uh_da, "{:.2f}"),
-    (mcols[3], "Maximum |vorticity|", vort_da, "{:.4f}"),
-]:
+def metric_value(field, absolute=False):
+    if field is None:
+        return None
+    try:
+        values = np.asarray(field.values)
+        if absolute:
+            values = np.abs(values)
+        return float(np.nanmax(values))
+    except Exception:
+        return None
+
+
+st.markdown("## СОСТОЯНИЕ МОДЕЛИ")
+
+metrics = st.columns(4)
+
+metric_data = [
+    ("Макс. восходящий поток", metric_value(w), "м/с"),
+    ("Макс. отражаемость", metric_value(dbz), "дБZ"),
+    ("Макс. UH", metric_value(uh), "м²/с²"),
+    ("Макс. |завихрённость|", metric_value(vort, True), "с⁻¹"),
+]
+
+for col, (label, value, unit) in zip(metrics, metric_data):
     with col:
-        if field is not None:
-            try:
-                value = float(np.nanmax(np.abs(field.values))) if label == "Maximum |vorticity|" else float(np.nanmax(field.values))
-                st.metric(label, fmt.format(value), help=f"Source variable: {field.name}")
-            except Exception:
-                st.metric(label, "N/A")
+        if value is None:
+            st.metric(label, "Нет данных")
         else:
-            st.metric(label, "Not output")
+            st.metric(label, f"{value:.3f}", unit)
 
-xvals = coord_values(ds, x_dim)
-yvals = coord_values(ds, y_dim)
-zvals = coord_values(ds, z_dim) if z_dim and z_dim in da.dims else None
 
-if view_mode == "Horizontal level":
-    if zvals is not None:
-        zidx = st.slider("Vertical level index", 0, len(zvals)-1, len(zvals)//2)
-        field2d = da.isel({z_dim: zidx})
-        zlabel = f"{zvals[zidx]} {ds[z_dim].attrs.get('units', '')}" if z_dim in ds.coords else str(zidx)
-    else:
-        field2d = da
-        zlabel = "2-D field"
-    field2d = field2d.transpose(y_dim, x_dim)
-    values = np.asarray(field2d.values)
-    fig = go.Figure(go.Heatmap(
-        z=values, x=xvals, y=yvals, colorscale="Turbo",
-        colorbar=dict(title=da.attrs.get("units", selected_var)),
-        hovertemplate="x=%{x}<br>y=%{y}<br>value=%{z:.3f}<extra></extra>",
-    ))
+# ---------------- PLOT STYLE ----------------
+
+def base_layout(fig, title, height=650):
     fig.update_layout(
-        template="plotly_dark", height=650,
-        title=f"{pretty_name(selected_var)} · {zlabel}",
-        xaxis_title=x_dim, yaxis_title=y_dim,
-        paper_bgcolor="#0b1218", plot_bgcolor="#0b1218",
+        title=title,
+        template="plotly_dark",
+        height=height,
+        paper_bgcolor="#080e14",
+        plot_bgcolor="#0b151e",
+        font=dict(
+            family="Manrope",
+            color="#dce8f0"
+        ),
+        margin=dict(l=20, r=20, t=65, b=20),
     )
-    st.plotly_chart(fig, use_container_width=True)
+    return fig
 
-elif view_mode == "Vertical cross-section":
-    if zvals is None:
-        st.warning("This variable has no recognized vertical dimension.")
-    else:
-        section_axis = st.radio("Section orientation", ["X–Z (fixed Y)", "Y–Z (fixed X)"], horizontal=True)
-        if section_axis == "X–Z (fixed Y)":
-            yi = st.slider("Y index", 0, da.sizes[y_dim]-1, da.sizes[y_dim]//2)
-            section = da.isel({y_dim: yi}).transpose(z_dim, x_dim)
-            xx = xvals
-            yy = zvals
-            x_title, y_title = x_dim, z_dim
-        else:
-            xi = st.slider("X index", 0, da.sizes[x_dim]-1, da.sizes[x_dim]//2)
-            section = da.isel({x_dim: xi}).transpose(z_dim, y_dim)
-            xx = yvals
-            yy = zvals
-            x_title, y_title = y_dim, z_dim
-        fig = go.Figure(go.Heatmap(
-            z=np.asarray(section.values), x=xx, y=yy,
-            colorscale="Turbo",
-            colorbar=dict(title=da.attrs.get("units", selected_var)),
-        ))
-        fig.update_layout(
-            template="plotly_dark", height=650,
-            title=f"Vertical section · {pretty_name(selected_var)}",
-            xaxis_title=x_title, yaxis_title=y_title,
-            paper_bgcolor="#0b1218", plot_bgcolor="#0b1218",
+
+# ---------------- OVERVIEW ----------------
+
+if page == "Обзор":
+    st.markdown("## ОБЗОР ЭКСПЕРИМЕНТА")
+
+    a, b = st.columns([1.5, 1])
+
+    with a:
+        st.markdown("### Выбранное поле")
+        st.markdown(
+            f'<div class="panel">'
+            f'<div class="muted">ПЕРЕМЕННАЯ</div>'
+            f'<div style="font-size:23px;font-weight:800">'
+            f'{nice_name(selected)}</div>'
+            f'<div class="muted" style="margin-top:10px">'
+            f'Размерность: {dict(da.sizes)}</div>'
+            f'<div class="muted">'
+            f'Единицы: {da.attrs.get("units", "не указаны")}</div>'
+            f'</div>',
+            unsafe_allow_html=True
         )
-        st.plotly_chart(fig, use_container_width=True)
 
-else:
-    if zvals is None:
-        st.warning("3-D rendering requires a recognized vertical dimension.")
+    with b:
+        st.markdown("### Сетка модели")
+        st.json({
+            "X": ds.sizes.get(x_dim),
+            "Y": ds.sizes.get(y_dim),
+            "Z": ds.sizes.get(z_dim) if z_dim else None,
+            "Время": ds.sizes.get(time_dim) if time_dim else None,
+        })
+
+    st.markdown("### Быстрый горизонтальный просмотр")
+
+    if z is not None:
+        zi = st.slider(
+            "Высота",
+            0,
+            len(z) - 1,
+            len(z) // 2,
+            key="overview_z"
+        )
+        field = da.isel({z_dim: zi})
     else:
-        stride = st.select_slider("3-D resolution (browser load)", options=[1, 2, 3, 4, 6], value=3)
-        volume = da.transpose(z_dim, y_dim, x_dim).isel({
-            z_dim: slice(None, None, stride),
-            y_dim: slice(None, None, stride),
-            x_dim: slice(None, None, stride),
-        })
-        arr = np.asarray(volume.values, dtype=np.float32)
-        finite = arr[np.isfinite(arr)]
-        if finite.size == 0:
-            st.error("The selected variable contains no finite values.")
-        else:
-            lo, hi = float(np.nanmin(finite)), float(np.nanmax(finite))
-            default_iso = lo + .65*(hi-lo)
-            iso = st.slider("Isosurface threshold", min_value=lo, max_value=hi, value=default_iso)
-            zz, yy, xx = np.meshgrid(
-                zvals[::stride], yvals[::stride], xvals[::stride], indexing="ij"
-            )
-            fig = go.Figure(go.Isosurface(
-                x=xx.ravel(), y=yy.ravel(), z=zz.ravel(),
-                value=arr.ravel(),
-                isomin=iso, isomax=hi,
-                surface_count=3,
-                colorscale="Turbo",
-                caps=dict(x_show=False, y_show=False, z_show=False),
-                colorbar=dict(title=da.attrs.get("units", selected_var)),
-            ))
-            fig.update_layout(
-                template="plotly_dark", height=700,
-                title=f"3-D isosurface · {pretty_name(selected_var)}",
-                scene=dict(xaxis_title=x_dim, yaxis_title=y_dim, zaxis_title=z_dim),
-                paper_bgcolor="#0b1218",
-            )
-            st.plotly_chart(fig, use_container_width=True)
+        field = da
 
-with st.expander("Dataset metadata and variables"):
-    st.write("Global attributes")
-    st.json({k: str(v) for k, v in ds.attrs.items()})
-    st.write("Variable inventory")
-    inventory = []
+    field = field.transpose(y_dim, x_dim)
+
+    fig = go.Figure(
+        go.Heatmap(
+            z=np.asarray(field.values),
+            x=x,
+            y=y,
+            colorscale="Turbo",
+            colorbar=dict(
+                title=da.attrs.get("units", selected)
+            ),
+        )
+    )
+
+    fig.update_xaxes(title=x_dim)
+    fig.update_yaxes(title=y_dim)
+
+    st.plotly_chart(
+        base_layout(fig, nice_name(selected)),
+        use_container_width=True
+    )
+
+
+# ---------------- HORIZONTAL ----------------
+
+elif page == "Горизонтальный разрез":
+    st.markdown("## ГОРИЗОНТАЛЬНЫЙ РАЗРЕЗ")
+
+    if z is not None:
+        zi = st.slider(
+            "Вертикальный уровень",
+            0,
+            len(z) - 1,
+            len(z) // 2
+        )
+        field = da.isel({z_dim: zi})
+        st.caption(f"Индекс уровня: {zi} · Координата: {z[zi]}")
+    else:
+        field = da
+
+    field = field.transpose(y_dim, x_dim)
+
+    fig = go.Figure(
+        go.Heatmap(
+            z=np.asarray(field.values),
+            x=x,
+            y=y,
+            colorscale="Turbo",
+            colorbar=dict(
+                title=da.attrs.get("units", selected)
+            ),
+            hovertemplate=(
+                "X: %{x}<br>Y: %{y}<br>"
+                "Значение: %{z:.4f}<extra></extra>"
+            )
+        )
+    )
+
+    fig.update_xaxes(title=x_dim)
+    fig.update_yaxes(title=y_dim)
+
+    st.plotly_chart(
+        base_layout(fig, nice_name(selected), 720),
+        use_container_width=True
+    )
+
+
+# ---------------- VERTICAL ----------------
+
+elif page == "Вертикальный разрез":
+    st.markdown("## ВЕРТИКАЛЬНЫЙ РАЗРЕЗ")
+
+    if z is None:
+        st.warning("У выбранной переменной нет вертикальной координаты.")
+        st.stop()
+
+    orientation = st.radio(
+        "Плоскость сечения",
+        ["X–Z · фиксированный Y", "Y–Z · фиксированный X"],
+        horizontal=True
+    )
+
+    if orientation.startswith("X"):
+        yi = st.slider(
+            "Индекс Y",
+            0,
+            da.sizes[y_dim] - 1,
+            da.sizes[y_dim] // 2
+        )
+        section = da.isel({y_dim: yi}).transpose(z_dim, x_dim)
+        xx = x
+        yy = z
+        xlabel = x_dim
+    else:
+        xi = st.slider(
+            "Индекс X",
+            0,
+            da.sizes[x_dim] - 1,
+            da.sizes[x_dim] // 2
+        )
+        section = da.isel({x_dim: xi}).transpose(z_dim, y_dim)
+        xx = y
+        yy = z
+        xlabel = y_dim
+
+    fig = go.Figure(
+        go.Heatmap(
+            z=np.asarray(section.values),
+            x=xx,
+            y=yy,
+            colorscale="Turbo",
+            colorbar=dict(
+                title=da.attrs.get("units", selected)
+            ),
+        )
+    )
+
+    fig.update_xaxes(title=xlabel)
+    fig.update_yaxes(title=z_dim)
+
+    st.plotly_chart(
+        base_layout(fig, "Вертикальная структура поля", 720),
+        use_container_width=True
+    )
+
+
+# ---------------- 3D ----------------
+
+elif page == "3D структура":
+    st.markdown("## ТРЁХМЕРНАЯ СТРУКТУРА")
+
+    if z is None:
+        st.warning("Для 3D необходима вертикальная координата.")
+        st.stop()
+
+    stride = st.select_slider(
+        "Детализация",
+        options=[1, 2, 3, 4, 6],
+        value=3
+    )
+
+    volume = da.transpose(z_dim, y_dim, x_dim).isel({
+        z_dim: slice(None, None, stride),
+        y_dim: slice(None, None, stride),
+        x_dim: slice(None, None, stride),
+    })
+
+    values = np.asarray(volume.values, dtype=np.float32)
+    finite = values[np.isfinite(values)]
+
+    if finite.size == 0:
+        st.error("Нет конечных значений.")
+        st.stop()
+
+    low = float(np.min(finite))
+    high = float(np.max(finite))
+
+    if low == high:
+        st.warning("Поле постоянно — изоповерхность построить нельзя.")
+        st.stop()
+
+    threshold = st.slider(
+        "Порог изоповерхности",
+        min_value=low,
+        max_value=high,
+        value=low + (high - low) * 0.65
+    )
+
+    zz, yy, xx = np.meshgrid(
+        z[::stride],
+        y[::stride],
+        x[::stride],
+        indexing="ij"
+    )
+
+    fig = go.Figure(
+        go.Isosurface(
+            x=xx.ravel(),
+            y=yy.ravel(),
+            z=zz.ravel(),
+            value=values.ravel(),
+            isomin=threshold,
+            isomax=high,
+            surface_count=3,
+            colorscale="Turbo",
+            caps=dict(
+                x_show=False,
+                y_show=False,
+                z_show=False
+            ),
+            colorbar=dict(
+                title=da.attrs.get("units", selected)
+            ),
+        )
+    )
+
+    fig.update_layout(
+        scene=dict(
+            xaxis_title=x_dim,
+            yaxis_title=y_dim,
+            zaxis_title=z_dim,
+            aspectmode="data"
+        )
+    )
+
+    st.plotly_chart(
+        base_layout(fig, "3D поле модели", 780),
+        use_container_width=True
+    )
+
+
+# ---------------- INVENTORY ----------------
+
+elif page == "Переменные модели":
+    st.markdown("## ПЕРЕМЕННЫЕ МОДЕЛИ")
+
+    rows = []
+
     for name, var in ds.data_vars.items():
-        inventory.append({
-            "variable": name,
-            "dimensions": " × ".join(var.dims),
-            "shape": str(tuple(var.shape)),
-            "units": var.attrs.get("units", ""),
-            "long_name": var.attrs.get("long_name", ""),
+        rows.append({
+            "Переменная": name,
+            "Описание": var.attrs.get("long_name", ""),
+            "Единицы": var.attrs.get("units", ""),
+            "Размерность": " × ".join(var.dims),
+            "Размер": str(tuple(var.shape)),
         })
-    st.dataframe(pd.DataFrame(inventory), use_container_width=True, hide_index=True)
 
-st.caption("Supercell Dynamics is a post-processing interface. Interpret all diagnostics in the context of the CM1 configuration, grid spacing, physics schemes and model verification.")
+    table = pd.DataFrame(rows)
+
+    st.dataframe(
+        table,
+        use_container_width=True,
+        hide_index=True
+    )
+
+    with st.expander("Метаданные эксперимента"):
+        st.json({
+            str(k): str(v)
+            for k, v in ds.attrs.items()
+        })
+
+
+st.divider()
+
+st.markdown(
+    '<div style="display:flex;justify-content:space-between;'
+    'color:#708999;font-size:11px;letter-spacing:.08em">'
+    '<span>SUPERCELL DYNAMICS / RESEARCH WORKBENCH</span>'
+    '<span>NCAR CM1 DATA POST-PROCESSING</span>'
+    '</div>',
+    unsafe_allow_html=True
+) 
