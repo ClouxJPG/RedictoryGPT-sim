@@ -1,0 +1,4 @@
+Supercell Dynamics viewer code is provided as-is for educational/research workflow development.
+CM1 is a separate software package maintained by NCAR/UCAR and has its own license notice.
+Do not redistribute the CM1 source archive inside this project. Download it from the official NCAR site
+and retain its copyright and license notices.

@@ -1,0 +1,6 @@
+streamlit>=1.40
+xarray>=2024.10
+netCDF4>=1.7
+numpy>=1.26
+pandas>=2.2
+plotly>=5.24
