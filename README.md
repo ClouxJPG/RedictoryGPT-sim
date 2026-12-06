@@ -1,71 +1,23 @@
-# Supercell Dynamics — CM1 Research Workbench
+# Redictory Dynamics — browser-native 3D convection model
 
-**Stage 1: a real-data viewer for Cloud Model 1 output.**  
-This repository does not replace CM1 and does not generate synthetic storm fields. It reads CM1 NetCDF output and visualizes the fields produced by the numerical model.
+The static browser app is `index.html` + `sim.js`. It performs the numerical integration locally using WebGPU compute shaders; no Python runtime, API key, application server, or remote compute service is used by the simulation.
 
-## Why this architecture
+## Run
+Deploy the two files as static assets (for example with GitHub Pages or Vercel). WebGPU requires a compatible browser and a secure context (HTTPS or localhost).
 
-- **Solver:** official NCAR/CM1 Fortran model (`cm1r22.0`).
-- **Data contract:** CM1 NetCDF output; no invented internal solver.
-- **Analysis UI:** Streamlit + xarray + Plotly.
-- **Mobile workflow:** the UI can be deployed from GitHub to Streamlit Community Cloud; model computation should run separately on Linux/HPC/Colab and output NetCDF files.
+## Numerical prototype
+- 3D Cartesian grid: 48 × 40 × 32 cells, 250 m spacing.
+- Incompressible Boussinesq momentum approximation.
+- Semi-Lagrangian trilinear advection.
+- Explicit viscous diffusion and buoyancy forcing.
+- Jacobi pressure-Poisson iterations and velocity projection.
+- Simplified warm-rain closure: vapour condensation, cloud-water autoconversion, rain evaporation and sedimentation.
+- GPU compute on the visitor's device; WebGL2 ray-marched volume display.
 
-## Current functionality
+This is a research prototype, **not CM1**, not an operational forecast, and not a validated severe-storm simulator. It omits ice microphysics, a complete thermodynamic equation of state, surface fluxes, turbulence closure, terrain, radiation and high-order numerics. The warm-bubble initialization is an initial perturbation, not a prescribed storm track. The cloud/rain field is not radar reflectivity.
 
-- Upload one or more CM1 NetCDF files.
-- Inspect dimensions, coordinates and available variables.
-- Select a variable and time.
-- Plot a horizontal level or vertical cross-section.
-- Render a 3-D isosurface for a selected field (downsampled for browser memory).
-- Show basic diagnostics when recognizable fields are present (`w`, `dbz`, `vort`, `uh`, `buoyancy`).
+## Numerical validation required
+The solver has not yet been validated against a published benchmark. Before scientific interpretation, verify pressure-projection convergence, boundary conditions, mass/energy budgets, grid/time-step sensitivity and comparison with a reference case. Forty Jacobi iterations are a mobile-oriented starting point and may leave residual divergence.
 
-The viewer deliberately does **not** infer a tornado, mesocyclone, or storm type from CAPE/SRH sliders. Those are environmental diagnostics, not substitutes for the model's resolved state.
-
-## Run locally
-
-```bash
-python -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
-streamlit run app.py
-```
-
-## Deploy from a phone
-
-1. Create a GitHub repository and upload the contents of this folder.
-2. Open https://share.streamlit.io/ and connect that repository.
-3. Select `app.py` as the entry point.
-4. Open the deployed app on your phone and upload CM1 NetCDF output.
-
-No API key is needed for the viewer. Streamlit hosting requires an account and has resource limits.
-
-## CM1 solver
-
-Use the official CM1 release and read its license before downloading:
-
-- Official CM1 homepage: https://www2.mmm.ucar.edu/people/bryan/cm1/
-- Current release download page: https://www2.mmm.ucar.edu/people/bryan/cm1/downloadcode.html
-- CM1 user guide: https://cm1.readthedocs.io/en/latest/users_guide/
-- CM1 namelist guide: https://cm1.readthedocs.io/en/latest/README.namelist/
-
-As of 2026-12-05, the official CM1 homepage lists **cm1r22.0** (released 2026-09-21). Do not use the NCAR/CM1 GitHub `main` branch as proof of r22.0: the public repository page still describes the 21.1 code snapshot.
-
-### Important r22.0 caveat
-
-The r22.0 change notes state that **NetCDF-format restart files are currently broken**. This concerns restart files; it is not the same as ordinary model output. Use binary restart files unless the official release notes are updated. NetCDF output can be configured separately through `output_format=2`, provided the model is compiled with NetCDF support.
-
-## Scientific limitations
-
-This application is a visualization and diagnostics layer, not a numerical solver. It cannot create a valid CM1 run without CM1 executable output. It does not claim that a rendered isosurface is a validated tornado or that a radar-like field is an operational radar product.
-
-## Suggested first experiment
-
-Start from an official idealized supercell configuration included with the CM1 release, rather than inventing a namelist. Keep the original configuration under version control, make a separate experiment copy, and record:
-- CM1 release and source revision
-- compiler and compile flags
-- namelist and sounding
-- grid spacing and domain dimensions
-- microphysics and turbulence schemes
-- output cadence and enabled diagnostics
-
-Only after a baseline case runs successfully should grid spacing, microphysics, or environmental sounding be changed.
+## Legacy CM1 workflow
+`app.py`, `requirements.txt` and the Colab notebook are retained as the earlier CM1 NetCDF viewer/workspace. They are separate from this browser-native solver. CM1 itself still requires a compiled Fortran executable and is not run in this browser app.

@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#07111b"><title>Redictory Dynamics</title>
+<style>
+:root{color-scheme:dark;--bg:#07111b;--panel:#0d1b28;--line:#20394b;--text:#e5f0f7;--muted:#89a3b5;--cyan:#69c9e8}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 70% -20%,#16344a,transparent 42%),var(--bg);color:var(--text);font:14px/1.5 system-ui,sans-serif}
+.shell{max-width:1450px;margin:auto;padding:18px}.top{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--line);padding-bottom:15px;margin-bottom:16px;gap:12px}
+.brand{font-size:10px;letter-spacing:.2em;color:var(--cyan);font-weight:800}h1{font-size:clamp(20px,3vw,30px);margin:3px 0;letter-spacing:-.04em}.muted{color:var(--muted);font-size:11px}
+.status{border:1px solid var(--line);border-radius:7px;padding:7px 10px;color:#e8bd73;font:11px monospace;white-space:nowrap}
+.layout{display:grid;grid-template-columns:260px minmax(0,1fr);gap:14px}.panel{background:linear-gradient(150deg,#102131,#0b1722);border:1px solid var(--line);border-radius:11px;min-width:0}
+.controls{padding:15px;height:max-content}.sect{font-size:10px;color:var(--cyan);font-weight:800;letter-spacing:.15em;margin:3px 0 12px}
+.control{margin:14px 0}.control label{display:flex;justify-content:space-between;font-size:12px;margin-bottom:6px;color:#c9d9e3}.control output{color:var(--cyan);font:11px monospace}
+input{width:100%;accent-color:var(--cyan)}.btn{border:1px solid #31546a;background:#132b3b;color:var(--text);border-radius:7px;padding:10px;font-weight:650}
+.primary{background:#14506a;border-color:#287e9d}.actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:18px}.btn:disabled{opacity:.4}
+.note{border-top:1px solid var(--line);padding-top:12px;margin-top:14px;color:var(--muted);font-size:10px}
+.main{display:grid;gap:12px}.metrics{display:grid;grid-template-columns:repeat(4,1fr);gap:9px}.metric{padding:11px 13px}
+.metric small{display:block;color:var(--muted);font-size:9px;letter-spacing:.1em;text-transform:uppercase}.metric strong{display:block;font:600 21px monospace;margin-top:4px}.metric span{font-size:10px;color:var(--muted)}
+.vizgrid{display:grid;grid-template-columns:1.45fr 1fr;gap:12px}.viz{padding:11px}.viz h2{font-size:11px;letter-spacing:.13em;color:#c8dce8;margin:0 0 9px}
+.volume{height:390px;touch-action:pan-y}.slice{height:180px;margin-bottom:12px}canvas{display:block;width:100%;border-radius:6px;background:#06101a}
+.legend{color:var(--muted);font-size:10px;margin-top:8px}.secondary{display:grid;grid-template-columns:1fr 1fr;gap:12px}.small{font-size:11px;color:var(--muted);line-height:1.7}
+.timeline{padding:12px;display:flex;justify-content:space-between;gap:8px;color:var(--muted);font:10px monospace}
+.overlay{display:none;position:fixed;inset:0;background:#050b11dd;z-index:5;align-items:center;justify-content:center;padding:20px}.overlay.show{display:flex}
+.dialog{max-width:480px;padding:22px;background:#102131;border:1px solid #31546a;border-radius:12px}.dialog p{color:#a9bfce}
+@media(max-width:850px){.layout{grid-template-columns:1fr}.controls{order:2}.vizgrid{grid-template-columns:1fr}.volume{height:320px}.metrics{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:520px){.shell{padding:11px}.volume{height:270px}.slice{height:155px}.secondary{grid-template-columns:1fr}.metric strong{font-size:18px}}
+</style></head>
+<body><div class="shell">
+<header class="top"><div><div class="brand">CLOUX / ATMOSPHERIC COMPUTATION</div><h1>REDICTORY <span style="color:var(--cyan)">DYNAMICS</span></h1><div class="muted">3D Boussinesq convection model · WebGPU compute</div></div><div class="status" id="status">● GPU NOT INITIALIZED</div></header>
+<div class="layout">
+<aside class="panel controls"><div class="sect">EXPERIMENT CONFIGURATION</div>
+<div class="control"><label>Thermal perturbation <output id="thermalOut">0.65 K</output></label><input id="thermal" type="range" min=".1" max="2" step=".05" value=".65"></div>
+<div class="control"><label>Surface water vapour <output id="moistureOut">14.0 g/kg</output></label><input id="moisture" type="range" min="8" max="18" step=".5" value="14"></div>
+<div class="control"><label>Vertical wind shear <output id="shearOut">0.0040 s⁻¹</output></label><input id="shear" type="range" min="0" max=".008" step=".0002" value=".004"></div>
+<div class="control"><label>Thermal radius <output id="bubbleOut">1.2 km</output></label><input id="bubble" type="range" min=".6" max="2.4" step=".1" value="1.2"></div>
+<div class="sect" style="margin-top:20px">NUMERICAL DOMAIN</div><div class="small">Grid: 48 × 40 × 32 cells<br>Domain: 12 × 10 × 8 km<br>Δx = Δy = Δz = 250 m<br>Δt = 0.5 s · pressure projection: 40 iterations</div>
+<div class="actions"><button class="btn primary" id="runBtn" disabled>▶ Start</button><button class="btn" id="resetBtn" disabled>↺ Reset</button></div>
+<div class="note" id="gpuHint">Checking WebGPU availability…</div><div class="note">The solver runs on the device GPU. Keep this tab open while it computes. No remote compute service or fake fallback.</div>
+</aside>
+<main class="main">
+<section class="metrics"><div class="panel metric"><small>Model time</small><strong id="mTime">0.0</strong><span>seconds</span></div><div class="panel metric"><small>Peak updraft</small><strong id="mW">0.00</strong><span>m/s</span></div><div class="panel metric"><small>Cloud water</small><strong id="mQc">0.00</strong><span>g/kg</span></div><div class="panel metric"><small>Peak buoyancy</small><strong id="mB">0.000</strong><span>m/s²</span></div></section>
+<section class="vizgrid"><div class="panel viz"><h2>3D HYDROMETEOR VOLUME</h2><canvas id="volume" class="volume"></canvas><div class="legend">Computed cloud / rain water · perspective volume ray-march · drag to rotate</div></div>
+<div class="panel viz"><h2>VERTICAL VELOCITY · X-Z</h2><canvas id="vertical" class="slice"></canvas><h2>HORIZONTAL FLOW · X-Y</h2><canvas id="horizontal" class="slice"></canvas></div></section>
+<section class="secondary"><div class="panel viz"><h2>MODEL STATE</h2><div id="diag" class="small">Waiting for GPU initialization.</div></div><div class="panel viz"><h2>NUMERICAL METHOD</h2><div class="small">3D incompressible Boussinesq momentum model; semi-Lagrangian trilinear advection; finite-difference diffusion; Jacobi pressure-Poisson projection; simplified warm-rain bulk microphysics. Initial thermal is a perturbation, not a prescribed storm track.</div></div></section>
+<section class="panel timeline"><span id="frameLabel">NO COMPUTATION</span><span id="fps">GPU: waiting</span></section>
+<div class="small">Research prototype, not CM1 and not an operational forecast. Thermodynamics and microphysics are simplified and require verification before scientific interpretation.</div>
+</main></div></div>
+<div class="overlay" id="unsupported"><div class="dialog"><h2>WebGPU is unavailable</h2><p>This browser or device does not expose WebGPU. The simulation requires a compatible browser and GPU. No fake animation or server fallback will be started.</p><p class="muted">Try an up-to-date Chromium-based browser on a device with WebGPU enabled.</p></div></div>
+<script type="module" src="./sim.js"></script></body></html>
