@@ -1,50 +1,763 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="ru">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#07111b"><title>Redictory Dynamics</title>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Mountain Valley — Swing Experience</title>
 <style>
-:root{color-scheme:dark;--bg:#07111b;--panel:#0d1b28;--line:#20394b;--text:#e5f0f7;--muted:#89a3b5;--cyan:#69c9e8}
-*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 70% -20%,#16344a,transparent 42%),var(--bg);color:var(--text);font:14px/1.5 system-ui,sans-serif}
-.shell{max-width:1450px;margin:auto;padding:18px}.top{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--line);padding-bottom:15px;margin-bottom:16px;gap:12px}
-.brand{font-size:10px;letter-spacing:.2em;color:var(--cyan);font-weight:800}h1{font-size:clamp(20px,3vw,30px);margin:3px 0;letter-spacing:-.04em}.muted{color:var(--muted);font-size:11px}
-.status{border:1px solid var(--line);border-radius:7px;padding:7px 10px;color:#e8bd73;font:11px monospace;white-space:nowrap}
-.layout{display:grid;grid-template-columns:260px minmax(0,1fr);gap:14px}.panel{background:linear-gradient(150deg,#102131,#0b1722);border:1px solid var(--line);border-radius:11px;min-width:0}
-.controls{padding:15px;height:max-content}.sect{font-size:10px;color:var(--cyan);font-weight:800;letter-spacing:.15em;margin:3px 0 12px}
-.control{margin:14px 0}.control label{display:flex;justify-content:space-between;font-size:12px;margin-bottom:6px;color:#c9d9e3}.control output{color:var(--cyan);font:11px monospace}
-input{width:100%;accent-color:var(--cyan)}.btn{border:1px solid #31546a;background:#132b3b;color:var(--text);border-radius:7px;padding:10px;font-weight:650}
-.primary{background:#14506a;border-color:#287e9d}.actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:18px}.btn:disabled{opacity:.4}
-.note{border-top:1px solid var(--line);padding-top:12px;margin-top:14px;color:var(--muted);font-size:10px}
-.main{display:grid;gap:12px}.metrics{display:grid;grid-template-columns:repeat(4,1fr);gap:9px}.metric{padding:11px 13px}
-.metric small{display:block;color:var(--muted);font-size:9px;letter-spacing:.1em;text-transform:uppercase}.metric strong{display:block;font:600 21px monospace;margin-top:4px}.metric span{font-size:10px;color:var(--muted)}
-.vizgrid{display:grid;grid-template-columns:1.45fr 1fr;gap:12px}.viz{padding:11px}.viz h2{font-size:11px;letter-spacing:.13em;color:#c8dce8;margin:0 0 9px}
-.volume{height:390px;touch-action:pan-y}.slice{height:180px;margin-bottom:12px}canvas{display:block;width:100%;border-radius:6px;background:#06101a}
-.legend{color:var(--muted);font-size:10px;margin-top:8px}.secondary{display:grid;grid-template-columns:1fr 1fr;gap:12px}.small{font-size:11px;color:var(--muted);line-height:1.7}
-.timeline{padding:12px;display:flex;justify-content:space-between;gap:8px;color:var(--muted);font:10px monospace}
-.overlay{display:none;position:fixed;inset:0;background:#050b11dd;z-index:5;align-items:center;justify-content:center;padding:20px}.overlay.show{display:flex}
-.dialog{max-width:480px;padding:22px;background:#102131;border:1px solid #31546a;border-radius:12px}.dialog p{color:#a9bfce}
-@media(max-width:850px){.layout{grid-template-columns:1fr}.controls{order:2}.vizgrid{grid-template-columns:1fr}.volume{height:320px}.metrics{grid-template-columns:repeat(2,1fr)}}
-@media(max-width:520px){.shell{padding:11px}.volume{height:270px}.slice{height:155px}.secondary{grid-template-columns:1fr}.metric strong{font-size:18px}}
-</style></head>
-<body><div class="shell">
-<header class="top"><div><div class="brand">CLOUX / ATMOSPHERIC COMPUTATION</div><h1>REDICTORY <span style="color:var(--cyan)">DYNAMICS</span></h1><div class="muted">3D Boussinesq convection model · WebGPU compute</div></div><div class="status" id="status">● GPU NOT INITIALIZED</div></header>
-<div class="layout">
-<aside class="panel controls"><div class="sect">EXPERIMENT CONFIGURATION</div>
-<div class="control"><label>Thermal perturbation <output id="thermalOut">0.65 K</output></label><input id="thermal" type="range" min=".1" max="2" step=".05" value=".65"></div>
-<div class="control"><label>Surface water vapour <output id="moistureOut">14.0 g/kg</output></label><input id="moisture" type="range" min="8" max="18" step=".5" value="14"></div>
-<div class="control"><label>Vertical wind shear <output id="shearOut">0.0040 s⁻¹</output></label><input id="shear" type="range" min="0" max=".008" step=".0002" value=".004"></div>
-<div class="control"><label>Thermal radius <output id="bubbleOut">1.2 km</output></label><input id="bubble" type="range" min=".6" max="2.4" step=".1" value="1.2"></div>
-<div class="sect" style="margin-top:20px">NUMERICAL DOMAIN</div><div class="small">Grid: 48 × 40 × 32 cells<br>Domain: 12 × 10 × 8 km<br>Δx = Δy = Δz = 250 m<br>Δt = 0.5 s · pressure projection: 40 iterations</div>
-<div class="actions"><button class="btn primary" id="runBtn" disabled>▶ Start</button><button class="btn" id="resetBtn" disabled>↺ Reset</button></div>
-<div class="note" id="gpuHint">Checking WebGPU availability…</div><div class="note">The solver runs on the device GPU. Keep this tab open while it computes. No remote compute service or fake fallback.</div>
-</aside>
-<main class="main">
-<section class="metrics"><div class="panel metric"><small>Model time</small><strong id="mTime">0.0</strong><span>seconds</span></div><div class="panel metric"><small>Peak updraft</small><strong id="mW">0.00</strong><span>m/s</span></div><div class="panel metric"><small>Cloud water</small><strong id="mQc">0.00</strong><span>g/kg</span></div><div class="panel metric"><small>Peak buoyancy</small><strong id="mB">0.000</strong><span>m/s²</span></div></section>
-<section class="vizgrid"><div class="panel viz"><h2>3D HYDROMETEOR VOLUME</h2><canvas id="volume" class="volume"></canvas><div class="legend">Computed cloud / rain water · perspective volume ray-march · drag to rotate</div></div>
-<div class="panel viz"><h2>VERTICAL VELOCITY · X-Z</h2><canvas id="vertical" class="slice"></canvas><h2>HORIZONTAL FLOW · X-Y</h2><canvas id="horizontal" class="slice"></canvas></div></section>
-<section class="secondary"><div class="panel viz"><h2>MODEL STATE</h2><div id="diag" class="small">Waiting for GPU initialization.</div></div><div class="panel viz"><h2>NUMERICAL METHOD</h2><div class="small">3D incompressible Boussinesq momentum model; semi-Lagrangian trilinear advection; finite-difference diffusion; Jacobi pressure-Poisson projection; simplified warm-rain bulk microphysics. Initial thermal is a perturbation, not a prescribed storm track.</div></div></section>
-<section class="panel timeline"><span id="frameLabel">NO COMPUTATION</span><span id="fps">GPU: waiting</span></section>
-<div class="small">Research prototype, not CM1 and not an operational forecast. Thermodynamics and microphysics are simplified and require verification before scientific interpretation.</div>
-</main></div></div>
-<div class="overlay" id="unsupported"><div class="dialog"><h2>WebGPU is unavailable</h2><p>This browser or device does not expose WebGPU. The simulation requires a compatible browser and GPU. No fake animation or server fallback will be started.</p><p class="muted">Try an up-to-date Chromium-based browser on a device with WebGPU enabled.</p></div></div>
-<script type="module" src="./sim.js"></script></body></html>
+*{box-sizing:border-box}
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#101722;font-family:Arial,sans-serif}
+canvas{display:block;width:100%;height:100%;touch-action:none}
+#vignette{position:fixed;inset:0;pointer-events:none;background:radial-gradient(ellipse at center,transparent 45%,rgba(5,9,18,.4) 100%);z-index:2}
+#hud{position:fixed;top:20px;left:20px;color:white;z-index:5;text-shadow:0 2px 8px #0008;pointer-events:none}
+#hud .name{font-size:12px;letter-spacing:4px;opacity:.7}
+#hud .place{font-size:20px;font-weight:600;margin-top:5px}
+#hint{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);color:#fff;background:#11182777;border:1px solid #ffffff25;border-radius:30px;padding:10px 18px;font-size:12px;white-space:nowrap;z-index:5;backdrop-filter:blur(12px);pointer-events:none}
+#cross{position:fixed;left:50%;top:50%;width:5px;height:5px;border:1px solid #ffffffbb;border-radius:50%;transform:translate(-50%,-50%);z-index:4;pointer-events:none}
+#mobile{display:none;position:fixed;inset:0;z-index:8;pointer-events:none}
+#stick{position:absolute;bottom:35px;left:30px;width:116px;height:116px;border:1px solid #ffffff50;border-radius:50%;background:#ffffff12;pointer-events:auto;touch-action:none}
+#knob{position:absolute;left:34px;top:34px;width:46px;height:46px;border-radius:50%;background:#ffffff55;border:1px solid #ffffff88}
+#actions{position:absolute;right:25px;bottom:38px;display:flex;flex-direction:column;gap:12px;pointer-events:auto}
+.action{width:76px;height:54px;border-radius:18px;border:1px solid #ffffff55;background:#17253688;color:white;font-size:12px;backdrop-filter:blur(12px);touch-action:none}
+#look{position:absolute;right:0;top:0;width:55%;height:70%;pointer-events:auto;touch-action:none}
+@media(pointer:coarse){#mobile{display:block}#hint{bottom:165px;font-size:10px}}
+</style>
+</head>
+<body>
+<div id="hud">
+ <div class="name">MOUNTAIN VALLEY</div>
+ <div class="place">Тихая горная долина</div>
+</div>
+<div id="cross"></div>
+<div id="hint">WASD — движение · Мышь — обзор · E — качнуться · SPACE — прыжок</div>
+<div id="mobile">
+ <div id="look"></div>
+ <div id="stick"><div id="knob"></div></div>
+ <div id="actions">
+  <button class="action" id="push">КАЧНУТЬСЯ</button>
+  <button class="action" id="jump">ПРЫЖОК</button>
+ </div>
+</div>
+<div id="vignette"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/128/three.min.js"></script>
+<script>
+(() => {
+"use strict";
+
+const isMobile = matchMedia("(pointer:coarse)").matches;
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const lerp=(a,b,t)=>a+(b-a)*t;
+const smooth=(a,b,x)=>{let t=clamp((x-a)/(b-a),0,1);return t*t*(3-2*t)};
+const rand=(a,b)=>a+Math.random()*(b-a);
+
+/* -------------------------------------------------------
+   SCENE
+------------------------------------------------------- */
+const scene=new THREE.Scene();
+scene.fog=new THREE.FogExp2(0x9a8b86,0.0025);
+
+const camera=new THREE.PerspectiveCamera(72,innerWidth/innerHeight,.1,700);
+camera.position.set(0,2.1,10);
+
+const renderer=new THREE.WebGLRenderer({antialias:!isMobile,powerPreference:"high-performance"});
+renderer.setSize(innerWidth,innerHeight);
+renderer.setPixelRatio(Math.min(devicePixelRatio,isMobile?1.5:2));
+renderer.shadowMap.enabled=true;
+renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+renderer.outputEncoding=THREE.sRGBEncoding;
+renderer.toneMapping=THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure=1.15;
+document.body.appendChild(renderer.domElement);
+
+/* -------------------------------------------------------
+   LIGHTING — WARM SUNSET
+------------------------------------------------------- */
+const hemi=new THREE.HemisphereLight(0xc9d9ee,0x554331,1.05);
+scene.add(hemi);
+
+const ambient=new THREE.AmbientLight(0xffcda0,.22);
+scene.add(ambient);
+
+const sun=new THREE.DirectionalLight(0xffbd83,2.5);
+sun.position.set(-90,105,-120);
+sun.castShadow=true;
+sun.shadow.mapSize.set(isMobile?1024:2048,isMobile?1024:2048);
+sun.shadow.camera.left=-100;
+sun.shadow.camera.right=100;
+sun.shadow.camera.top=100;
+sun.shadow.camera.bottom=-100;
+sun.shadow.bias=-0.00025;
+sun.shadow.normalBias=.035;
+scene.add(sun);
+scene.add(sun.target);
+
+/* -------------------------------------------------------
+   PROCEDURAL SKY
+------------------------------------------------------- */
+const skyGeo=new THREE.SphereGeometry(500,48,32);
+const skyMat=new THREE.ShaderMaterial({
+ side:THREE.BackSide,
+ depthWrite:false,
+ fog:false,
+ toneMapped:false,
+ uniforms:{
+  sunDir:{value:new THREE.Vector3(-.5,.28,-.75).normalize()},
+  time:{value:0}
+ },
+ vertexShader:`
+ varying vec3 vWorld;
+ void main(){
+  vec4 world=modelMatrix*vec4(position,1.0);
+  vWorld=normalize(world.xyz-cameraPosition);
+  gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);
+ }`,
+ fragmentShader:`
+ varying vec3 vWorld;
+ uniform vec3 sunDir;
+ uniform float time;
+
+ float hash(vec3 p){
+  p=fract(p*.3183099+vec3(.1,.2,.3));
+  p*=17.0;
+  return fract(p.x*p.y*p.z*(p.x+p.y+p.z));
+ }
+ float noise(vec3 p){
+  vec3 i=floor(p),f=fract(p);
+  f=f*f*(3.0-2.0*f);
+  return mix(
+   mix(mix(hash(i),hash(i+vec3(1,0,0)),f.x),
+       mix(hash(i+vec3(0,1,0)),hash(i+vec3(1,1,0)),f.x),f.y),
+   mix(mix(hash(i+vec3(0,0,1)),hash(i+vec3(1,0,1)),f.x),
+       mix(hash(i+vec3(0,1,1)),hash(i+vec3(1,1,1)),f.x),f.y),f.z);
+ }
+ void main(){
+  vec3 d=normalize(vWorld);
+  float h=max(d.y,0.0);
+  vec3 zenith=vec3(.12,.25,.43);
+  vec3 upper=vec3(.28,.39,.53);
+  vec3 horizon=vec3(.93,.51,.34);
+  vec3 low=vec3(.37,.32,.38);
+
+  vec3 col=mix(low,horizon,smoothstep(-.05,.25,d.y));
+  col=mix(col,upper,smoothstep(.15,.55,d.y));
+  col=mix(col,zenith,smoothstep(.48,.95,d.y));
+
+  float cloud=noise(d*vec3(16.0,7.0,16.0)+vec3(time*.012,0.0,0.0));
+  float cloud2=noise(d*vec3(39.0,12.0,39.0));
+  float clouds=smoothstep(.57,.78,cloud*.72+cloud2*.28);
+  float cloudMask=smoothstep(-.02,.35,d.y)*(1.0-smoothstep(.55,.85,d.y));
+  col=mix(col,vec3(.88,.63,.54),clouds*cloudMask*.30);
+
+  float sunDot=max(dot(d,normalize(sunDir)),0.0);
+  float glow=pow(sunDot,10.0)*.65+pow(sunDot,90.0)*1.5;
+  col+=vec3(1.0,.47,.23)*glow;
+
+  float horizonGlow=exp(-pow((d.y-.04)*7.0,2.0));
+  col+=vec3(.32,.13,.12)*horizonGlow*.45;
+
+  gl_FragColor=vec4(col,1.0);
+ }`
+});
+const sky=new THREE.Mesh(skyGeo,skyMat);
+sky.frustumCulled=false;
+scene.add(sky);
+
+/* -------------------------------------------------------
+   PROCEDURAL NOISE
+------------------------------------------------------- */
+function hash2(x,z){
+ let n=Math.sin(x*127.1+z*311.7)*43758.5453;
+ return n-Math.floor(n);
+}
+function noise2(x,z){
+ const ix=Math.floor(x),iz=Math.floor(z);
+ const fx=x-ix,fz=z-iz;
+ const u=fx*fx*(3-2*fx),v=fz*fz*(3-2*fz);
+ return lerp(
+  lerp(hash2(ix,iz),hash2(ix+1,iz),u),
+  lerp(hash2(ix,iz+1),hash2(ix+1,iz+1),u),v
+ );
+}
+function fbm(x,z){
+ let value=0,amp=.5,freq=1;
+ for(let i=0;i<5;i++){
+  value+=noise2(x*freq,z*freq)*amp;
+  freq*=2.03;amp*=.5;
+ }
+ return value;
+}
+function ridged(x,z){
+ let value=0,amp=.55,freq=1;
+ for(let i=0;i<5;i++){
+  let n=1-Math.abs(noise2(x*freq,z*freq)*2-1);
+  value+=n*n*amp;
+  freq*=2.05;amp*=.52;
+ }
+ return value;
+}
+
+/* -------------------------------------------------------
+   MOUNTAIN RANGE
+------------------------------------------------------- */
+const peaks=[
+ [-112,-105,68,35],[-78,-125,92,42],[-38,-112,70,34],
+ [5,-145,112,47],[51,-125,88,40],[100,-112,104,43],
+ [137,-80,66,34],[-142,-45,58,40],
+ [-108,15,51,38],[112,20,58,40],
+ [-75,75,43,35],[85,85,48,35],
+ [-155,110,66,40],[155,115,72,42]
+];
+
+function mountainHeight(x,z){
+ let maxPeak=0;
+ for(const p of peaks){
+  const dx=(x-p[0])/(p[3]*1.05);
+  const dz=(z-p[1])/(p[3]*1.25);
+  const d=Math.sqrt(dx*dx+dz*dz);
+  if(d<1.55){
+   let shape=Math.pow(Math.max(0,1-d/1.55),1.25);
+   let irregular=1+(.12*Math.sin(x*.075+z*.04))+
+                    (.08*Math.sin(z*.11-x*.035));
+   let h=p[2]*shape*irregular;
+   maxPeak=Math.max(maxPeak,h);
+  }
+ }
+ if(maxPeak<.1)return 0;
+
+ const rough=ridged(x*.018,z*.018);
+ const detail=fbm(x*.055,z*.055);
+ const crags=(rough-.35)*13;
+ const erosion=(detail-.5)*8;
+ return Math.max(0,maxPeak+crags+erosion);
+}
+
+function terrainHeight(x,z){
+ const distance=Math.sqrt(x*x+z*z);
+ const valley=2.2+
+  Math.sin(x*.035)*1.0+
+  Math.sin(z*.026)*1.1+
+  (fbm(x*.025,z*.025)-.5)*3.2;
+ const mountain=mountainHeight(x,z);
+ const blend=smooth(22,48,distance);
+ return valley*(1-blend)+mountain*blend;
+}
+
+/* -------------------------------------------------------
+   GROUND TEXTURE
+------------------------------------------------------- */
+function makeGroundTexture(){
+ const c=document.createElement("canvas");
+ c.width=c.height=1024;
+ const ctx=c.getContext("2d");
+ ctx.fillStyle="#59664a";
+ ctx.fillRect(0,0,1024,1024);
+
+ for(let i=0;i<95000;i++){
+  const x=Math.random()*1024,y=Math.random()*1024;
+  const r=Math.random();
+  ctx.fillStyle=r>.75?"rgba(183,167,119,.15)":
+    r>.35?"rgba(27,52,30,.20)":"rgba(210,190,135,.10)";
+  ctx.beginPath();
+  ctx.arc(x,y,Math.random()*2.2+.3,0,Math.PI*2);
+  ctx.fill();
+ }
+ for(let i=0;i<1600;i++){
+  const x=Math.random()*1024,y=Math.random()*1024;
+  ctx.strokeStyle="rgba(24,49,26,.22)";
+  ctx.lineWidth=Math.random()*1.5+.4;
+  ctx.beginPath();ctx.moveTo(x,y);
+  ctx.lineTo(x+rand(-4,4),y-rand(2,8));ctx.stroke();
+ }
+ const tex=new THREE.CanvasTexture(c);
+ tex.wrapS=tex.wrapT=THREE.RepeatWrapping;
+ tex.repeat.set(14,14);
+ tex.anisotropy=renderer.capabilities.getMaxAnisotropy();
+ tex.encoding=THREE.sRGBEncoding;
+ return tex;
+}
+const groundTexture=makeGroundTexture();
+
+/* -------------------------------------------------------
+   MOUNTAIN MATERIAL TEXTURE
+------------------------------------------------------- */
+function makeRockTexture(){
+ const c=document.createElement("canvas");
+ c.width=c.height=512;
+ const ctx=c.getContext("2d");
+ ctx.fillStyle="#77736e";
+ ctx.fillRect(0,0,512,512);
+
+ for(let i=0;i<24000;i++){
+  const x=Math.random()*512,y=Math.random()*512;
+  const shade=Math.floor(rand(65,160));
+  ctx.fillStyle=`rgba(${shade},${shade-3},${shade-8},${rand(.08,.35)})`;
+  ctx.fillRect(x,y,rand(1,5),rand(1,4));
+ }
+ for(let i=0;i<180;i++){
+  const x=Math.random()*512,y=Math.random()*512;
+  ctx.strokeStyle="rgba(35,34,32,.2)";
+  ctx.lineWidth=rand(.5,2);
+  ctx.beginPath();ctx.moveTo(x,y);
+  ctx.lineTo(x+rand(-20,20),y+rand(5,35));ctx.stroke();
+ }
+ const t=new THREE.CanvasTexture(c);
+ t.wrapS=t.wrapT=THREE.RepeatWrapping;
+ t.repeat.set(3,3);
+ t.encoding=THREE.sRGBEncoding;
+ return t;
+}
+const rockTexture=makeRockTexture();
+
+/* -------------------------------------------------------
+   TERRAIN GEOMETRY
+------------------------------------------------------- */
+function makeTerrain(){
+ const size=330;
+ const segments=isMobile?250:340;
+ const geo=new THREE.PlaneGeometry(size,size,segments,segments);
+ geo.rotateX(-Math.PI/2);
+ const pos=geo.attributes.position;
+ const colors=[];
+ const c=new THREE.Color();
+
+ for(let i=0;i<pos.count;i++){
+  const x=pos.getX(i),z=pos.getZ(i);
+  const y=terrainHeight(x,z);
+  pos.setY(i,y);
+
+  const slopeNoise=fbm(x*.12,z*.12);
+  let base;
+
+  if(y<5)base=new THREE.Color("#64734d");
+  else if(y<16)base=new THREE.Color("#69704d");
+  else if(y<34)base=new THREE.Color("#77715e");
+  else if(y<52)base=new THREE.Color("#77736d");
+  else if(y<75)base=new THREE.Color("#a19b91");
+  else base=new THREE.Color("#d0cbc0");
+
+  if(y<18){
+   base.lerp(new THREE.Color("#8b8b59"),slopeNoise*.22);
+  }else{
+   base.lerp(new THREE.Color("#4f4d49"),slopeNoise*.23);
+  }
+
+  c.copy(base);
+  colors.push(c.r,c.g,c.b);
+ }
+ geo.setAttribute("color",new THREE.Float32BufferAttribute(colors,3));
+ geo.computeVertexNormals();
+
+ const mat=new THREE.MeshStandardMaterial({
+  map:groundTexture,
+  vertexColors:true,
+  roughness:.96,
+  metalness:0
+ });
+ const mesh=new THREE.Mesh(geo,mat);
+ mesh.receiveShadow=true;
+ scene.add(mesh);
+ return mesh;
+}
+const terrain=makeTerrain();
+
+/* -------------------------------------------------------
+   ROCKS AND BOULDERS
+------------------------------------------------------- */
+const rockMat=new THREE.MeshStandardMaterial({
+ map:rockTexture,color:0xaaa49a,roughness:1
+});
+const rockGeo=new THREE.IcosahedronGeometry(1,1);
+const rockCount=isMobile?550:1200;
+const rocks=new THREE.InstancedMesh(rockGeo,rockMat,rockCount);
+const dummy=new THREE.Object3D();
+let placed=0;
+
+for(let i=0;i<rockCount*2&&placed<rockCount;i++){
+ const x=rand(-155,155),z=rand(-155,155);
+ const h=terrainHeight(x,z);
+ if(h<3||h>85)continue;
+ const size=rand(.3,2.0);
+ dummy.position.set(x,h+size*.22,z);
+ dummy.rotation.set(rand(0,2),rand(0,Math.PI),rand(0,2));
+ dummy.scale.set(size*rand(.8,1.5),size*rand(.5,1.1),size*rand(.8,1.5));
+ dummy.updateMatrix();
+ rocks.setMatrixAt(placed++,dummy.matrix);
+}
+rocks.count=placed;
+rocks.castShadow=true;
+rocks.receiveShadow=true;
+scene.add(rocks);
+
+/* -------------------------------------------------------
+   TREES
+------------------------------------------------------- */
+const trunkMat=new THREE.MeshStandardMaterial({color:0x51402d,roughness:1});
+const leafMats=[
+ new THREE.MeshStandardMaterial({color:0x263e2b,roughness:1}),
+ new THREE.MeshStandardMaterial({color:0x355438,roughness:1}),
+ new THREE.MeshStandardMaterial({color:0x4a603c,roughness:1})
+];
+const trunkGeo=new THREE.CylinderGeometry(.13,.25,1,7);
+const foliageGeo=new THREE.ConeGeometry(1,1,7);
+
+function makeTree(x,z,scale=1){
+ const y=terrainHeight(x,z);
+ if(y>32)return;
+ const g=new THREE.Group();
+ const height=rand(5,9)*scale;
+ const trunk=new THREE.Mesh(trunkGeo,trunkMat);
+ trunk.position.y=height*.42;
+ trunk.scale.set(scale,height,scale);
+ trunk.castShadow=true;
+ g.add(trunk);
+
+ for(let j=0;j<3;j++){
+  const leaves=new THREE.Mesh(foliageGeo,leafMats[Math.floor(Math.random()*leafMats.length)]);
+  leaves.position.y=height*(.48+j*.19);
+  leaves.scale.set(scale*(1.9-j*.28),height*.42,scale*(1.9-j*.28));
+  leaves.castShadow=true;
+  g.add(leaves);
+ }
+ g.position.set(x,y,z);
+ scene.add(g);
+}
+
+for(let i=0;i<(isMobile?190:330);i++){
+ const angle=Math.random()*Math.PI*2;
+ const distance=rand(17,75);
+ const x=Math.cos(angle)*distance;
+ const z=Math.sin(angle)*distance;
+ if(Math.abs(x)<11&&z>-18&&z<12)continue;
+ makeTree(x,z,rand(.65,1.25));
+}
+
+/* -------------------------------------------------------
+   GRASS
+------------------------------------------------------- */
+function makeGrass(){
+ const count=isMobile?16000:32000;
+ const bladeGeo=new THREE.BufferGeometry();
+ const verts=[
+  0,0,0, -.055,.38,0, .055,.38,0,
+  -.055,.38,0, -.025,.78,0, .055,.38,0
+ ];
+ bladeGeo.setAttribute("position",new THREE.Float32BufferAttribute(verts,3));
+ bladeGeo.computeVertexNormals();
+
+ const grassMat=new THREE.MeshStandardMaterial({
+  color:0x8caa62,side:THREE.DoubleSide,roughness:1
+ });
+ const grass=new THREE.InstancedMesh(bladeGeo,grassMat,count);
+ const dummy=new THREE.Object3D();
+ const color=new THREE.Color();
+ let n=0;
+
+ for(let i=0;i<count*2&&n<count;i++){
+  const x=rand(-75,75),z=rand(-75,75);
+  const y=terrainHeight(x,z);
+  if(y>18||Math.sqrt(x*x+z*z)<7)continue;
+  dummy.position.set(x,y,z);
+  dummy.rotation.y=rand(0,Math.PI*2);
+  const s=rand(.5,1.5);
+  dummy.scale.set(s,s,s);
+  dummy.updateMatrix();
+  grass.setMatrixAt(n,dummy.matrix);
+  color.setHSL(rand(.20,.29),rand(.25,.55),rand(.25,.43));
+  grass.setColorAt(n,color);
+  n++;
+ }
+ grass.count=n;
+ grass.receiveShadow=true;
+ scene.add(grass);
+}
+makeGrass();
+
+/* -------------------------------------------------------
+   SWING STRUCTURE
+------------------------------------------------------- */
+const woodMat=new THREE.MeshStandardMaterial({color:0x765039,roughness:.88});
+const darkWood=new THREE.MeshStandardMaterial({color:0x4c3021,roughness:1});
+const ropeMat=new THREE.MeshStandardMaterial({color:0xc2a77e,roughness:1});
+
+function cylinderBetween(a,b,r,material){
+ const dir=new THREE.Vector3().subVectors(b,a);
+ const mesh=new THREE.Mesh(new THREE.CylinderGeometry(r,r,dir.length(),8),material);
+ mesh.position.copy(a).add(b).multiplyScalar(.5);
+ mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),dir.normalize());
+ mesh.castShadow=true;
+ scene.add(mesh);
+ return mesh;
+}
+
+const swingX=0,swingZ=-4;
+const groundY=terrainHeight(swingX,swingZ);
+const postHeight=5.8;
+const left=new THREE.Vector3(-2.2,groundY,swingZ);
+const right=new THREE.Vector3(2.2,groundY,swingZ);
+
+cylinderBetween(left,new THREE.Vector3(-2.2,groundY+postHeight,swingZ),.17,woodMat);
+cylinderBetween(right,new THREE.Vector3(2.2,groundY+postHeight,swingZ),.17,woodMat);
+cylinderBetween(
+ new THREE.Vector3(-2.55,groundY+postHeight,swingZ),
+ new THREE.Vector3(2.55,groundY+postHeight,swingZ),.19,darkWood
+);
+
+const swing=new THREE.Group();
+swing.position.set(0,groundY+postHeight-.35,swingZ);
+scene.add(swing);
+
+const ropeLength=3.7;
+const seatY=-ropeLength;
+const rope1=cylinderBetween(
+ new THREE.Vector3(-.72,0,0),new THREE.Vector3(-.72,seatY,0),.035,ropeMat
+);
+const rope2=cylinderBetween(
+ new THREE.Vector3(.72,0,0),new THREE.Vector3(.72,seatY,0),.035,ropeMat
+);
+swing.remove(rope1);swing.remove(rope2);
+
+const ropeGroup=new THREE.Group();
+swing.add(ropeGroup);
+
+function ropeLine(x){
+ const mesh=new THREE.Mesh(
+  new THREE.CylinderGeometry(.035,.035,ropeLength,8),ropeMat
+ );
+ mesh.position.set(x,seatY/2,0);
+ mesh.castShadow=true;
+ ropeGroup.add(mesh);
+}
+ropeLine(-.72);ropeLine(.72);
+
+const seat=new THREE.Mesh(
+ new THREE.BoxGeometry(1.65,.18,.55),darkWood
+);
+seat.position.set(0,seatY,0);
+seat.castShadow=true;
+seat.receiveShadow=true;
+swing.add(seat);
+
+for(let i=0;i<5;i++){
+ const plank=new THREE.Mesh(new THREE.BoxGeometry(.3,.19,.57),woodMat);
+ plank.position.set(-.6+i*.3,seatY+.015,0);
+ swing.add(plank);
+}
+
+/* -------------------------------------------------------
+   PLAYER CONTROLS
+------------------------------------------------------- */
+const keys={};
+let yaw=0,pitch=0;
+let velocityY=0;
+let onGround=false;
+let moving=false;
+let swingAngle=0,swingVelocity=0;
+let pointerLocked=false;
+let joystickX=0,joystickY=0;
+let lastTouch=null;
+
+const player={
+ x:0,y:groundY+1.7,z:10,
+ speed:7,
+ height:1.7
+};
+
+function getGround(x,z){return terrainHeight(x,z);}
+
+function look(dx,dy){
+ yaw-=dx*.0025;
+ pitch=clamp(pitch-dy*.0025,-1.25,1.25);
+}
+renderer.domElement.addEventListener("click",()=>{
+ if(!isMobile&&!pointerLocked)renderer.domElement.requestPointerLock?.();
+});
+document.addEventListener("pointerlockchange",()=>{
+ pointerLocked=document.pointerLockElement===renderer.domElement;
+});
+document.addEventListener("mousemove",e=>{
+ if(pointerLocked)look(e.movementX,e.movementY);
+});
+document.addEventListener("keydown",e=>{
+ keys[e.code]=true;
+ if(["Space","ArrowUp","ArrowDown","ArrowLeft","ArrowRight"].includes(e.code))e.preventDefault();
+ if(e.code==="KeyE")pushSwing();
+});
+document.addEventListener("keyup",e=>keys[e.code]=false);
+
+function jump(){
+ if(onGround){velocityY=7.5;onGround=false;}
+}
+function pushSwing(){
+ swingVelocity+=swingAngle>0?-.75:.75;
+}
+
+document.getElementById("push").addEventListener("pointerdown",e=>{e.preventDefault();pushSwing();});
+document.getElementById("jump").addEventListener("pointerdown",e=>{e.preventDefault();jump();});
+
+const stick=document.getElementById("stick");
+const knob=document.getElementById("knob");
+stick.addEventListener("pointerdown",e=>{
+ stick.setPointerCapture(e.pointerId);
+ updateStick(e);
+});
+stick.addEventListener("pointermove",e=>{
+ if(e.buttons)updateStick(e);
+});
+function updateStick(e){
+ const r=stick.getBoundingClientRect();
+ const cx=r.left+r.width/2,cy=r.top+r.height/2;
+ let dx=e.clientX-cx,dy=e.clientY-cy;
+ const len=Math.hypot(dx,dy),max=35;
+ if(len>max){dx=dx/len*max;dy=dy/len*max;}
+ joystickX=dx/max;joystickY=dy/max;
+ knob.style.transform=`translate(${dx}px,${dy}px)`;
+}
+function resetStick(){
+ joystickX=joystickY=0;
+ knob.style.transform="translate(0,0)";
+}
+stick.addEventListener("pointerup",resetStick);
+stick.addEventListener("pointercancel",resetStick);
+
+const lookArea=document.getElementById("look");
+lookArea.addEventListener("pointerdown",e=>{
+ lastTouch={x:e.clientX,y:e.clientY,id:e.pointerId};
+ lookArea.setPointerCapture(e.pointerId);
+});
+lookArea.addEventListener("pointermove",e=>{
+ if(!lastTouch||lastTouch.id!==e.pointerId)return;
+ look(e.clientX-lastTouch.x,e.clientY-lastTouch.y);
+ lastTouch.x=e.clientX;lastTouch.y=e.clientY;
+});
+lookArea.addEventListener("pointerup",()=>lastTouch=null);
+lookArea.addEventListener("pointercancel",()=>lastTouch=null);
+
+/* -------------------------------------------------------
+   ATMOSPHERE DETAILS
+------------------------------------------------------- */
+const sunBall=new THREE.Mesh(
+ new THREE.SphereGeometry(7,24,24),
+ new THREE.MeshBasicMaterial({color:0xffd0a0})
+);
+sunBall.position.set(-180,95,-270);
+scene.add(sunBall);
+
+const sunGlow=new THREE.PointLight(0xffa66f,1.2,250);
+sunGlow.position.copy(sunBall.position);
+scene.add(sunGlow);
+
+/* distant atmospheric mountain silhouettes */
+function addDistantRidge(){
+ const group=new THREE.Group();
+ const mat=new THREE.MeshStandardMaterial({
+  color:0x777d86,roughness:1,flatShading:true
+ });
+ for(let i=0;i<22;i++){
+  const h=rand(28,65),w=rand(25,55);
+  const geo=new THREE.ConeGeometry(w,h,5);
+  const m=new THREE.Mesh(geo,mat);
+  m.position.set(-230+i*22,h*.45,-235-rand(0,25));
+  m.rotation.y=rand(0,Math.PI);
+  group.add(m);
+ }
+ scene.add(group);
+}
+addDistantRidge();
+
+/* -------------------------------------------------------
+   ANIMATION
+------------------------------------------------------- */
+const clock=new THREE.Clock();
+const forward=new THREE.Vector3();
+const rightVec=new THREE.Vector3();
+const moveVec=new THREE.Vector3();
+
+function updatePlayer(dt){
+ let f=0,s=0;
+ if(keys.KeyW||keys.ArrowUp)f+=1;
+ if(keys.KeyS||keys.ArrowDown)f-=1;
+ if(keys.KeyD||keys.ArrowRight)s+=1;
+ if(keys.KeyA||keys.ArrowLeft)s-=1;
+
+ f+=-joystickY;
+ s+=joystickX;
+
+ moveVec.set(0,0,0);
+ forward.set(-Math.sin(yaw),0,-Math.cos(yaw));
+ rightVec.set(Math.cos(yaw),0,-Math.sin(yaw));
+
+ moveVec.addScaledVector(forward,f);
+ moveVec.addScaledVector(rightVec,s);
+ if(moveVec.lengthSq()>1)moveVec.normalize();
+
+ const running=keys.ShiftLeft||keys.ShiftRight;
+ const speed=player.speed*(running?1.55:1);
+ player.x+=moveVec.x*speed*dt;
+ player.z+=moveVec.z*speed*dt;
+ player.x=clamp(player.x,-145,145);
+ player.z=clamp(player.z,-145,145);
+
+ const ground=getGround(player.x,player.z)+player.height;
+ velocityY-=19*dt;
+ player.y+=velocityY*dt;
+
+ if(player.y<ground){
+  player.y=ground;
+  velocityY=0;
+  onGround=true;
+ }else onGround=false;
+
+ moving=moveVec.lengthSq()>.01;
+ if(moving&&onGround){
+  player.y+=Math.sin(clock.elapsedTime*12)*.025;
+ }
+}
+
+function updateSwing(dt){
+ swingVelocity+=-Math.sin(swingAngle)*3.8*dt;
+ swingVelocity*=Math.pow(.995,dt*60);
+ swingAngle+=swingVelocity*dt;
+ swingAngle=clamp(swingAngle,-.9,.9);
+ swing.rotation.x=swingAngle;
+}
+
+function updateCamera(dt){
+ const target=new THREE.Vector3(player.x,player.y,player.z);
+ const lookDirection=new THREE.Vector3(
+  -Math.sin(yaw)*Math.cos(pitch),
+  Math.sin(pitch),
+  -Math.cos(yaw)*Math.cos(pitch)
+ );
+ camera.position.lerp(target,.22);
+ camera.lookAt(camera.position.clone().add(lookDirection));
+}
+
+function animate(){
+ requestAnimationFrame(animate);
+ const dt=Math.min(clock.getDelta(),.035);
+ sky.position.copy(camera.position);
+ skyMat.uniforms.time.value=clock.elapsedTime;
+
+ updatePlayer(dt);
+ updateSwing(dt);
+ updateCamera(dt);
+
+ renderer.render(scene,camera);
+}
+animate();
+
+/* -------------------------------------------------------
+   RESIZE
+------------------------------------------------------- */
+addEventListener("resize",()=>{
+ camera.aspect=innerWidth/innerHeight;
+ camera.updateProjectionMatrix();
+ renderer.setSize(innerWidth,innerHeight);
+ renderer.setPixelRatio(Math.min(devicePixelRatio,isMobile?1.5:2));
+});
+
+})();
+</script>
+</body>
+</html>
